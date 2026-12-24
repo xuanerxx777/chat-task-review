@@ -46,6 +46,55 @@ body {
   border-radius: 6px; padding: 6px 14px; font-size: 13px; cursor: pointer;
 }
 .btn:hover { border-color: var(--primary); color: var(--primary); }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: var(--primary-dark); border-color: var(--primary-dark); color: #fff; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.version-select {
+  border: 1px solid var(--border); background: #fff; color: var(--text);
+  border-radius: 6px; padding: 6px 10px; font-size: 13px; cursor: pointer;
+}
+.version-select:disabled { opacity: .5; cursor: not-allowed; }
+.version-tag {
+  font-size: 12px; font-weight: normal; color: var(--primary-dark);
+  background: #e8effd; border-radius: 999px; padding: 2px 10px; vertical-align: middle;
+}
+.download-block { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn-sm { padding: 2px 8px; font-size: 12px; }
+.suggest-actions { white-space: nowrap; }
+.suggest-actions .btn { margin: 1px 3px 1px 0; }
+.act-accept { color: #067647; border-color: #abefc6; }
+.act-accept:hover { color: #067647; border-color: #067647; }
+.act-confirm { color: #067647; border-color: #abefc6; }
+.act-confirm:hover { color: #067647; border-color: #067647; }
+.act-reject { color: #b42318; border-color: #fecdca; }
+.act-reject:hover { color: #b42318; border-color: #b42318; }
+.review-badge {
+  display: inline-block; font-size: 12px; border-radius: 999px;
+  padding: 2px 8px; white-space: nowrap;
+}
+.review-badge.pending { background: #f1f4f8; color: var(--muted); }
+.review-badge.accepted { background: #ecfdf3; color: #067647; }
+.review-badge.edited { background: #e8effd; color: var(--primary-dark); }
+.review-badge.rejected { background: #fef3f2; color: #b42318; }
+.review-badge.editing { background: #fffaeb; color: #b54708; }
+.suggest-edit-input {
+  width: 100%; min-width: 140px; box-sizing: border-box;
+  border: 1px solid var(--primary); border-radius: 4px;
+  padding: 4px 6px; font-size: 13px; font-family: inherit; color: var(--text);
+}
+.ai-original { margin-top: 4px; font-size: 12px; color: var(--muted); }
+tbody tr td.modified-cell { background: #fff7d6; }
+.review-summary { font-size: 12px; font-weight: normal; color: var(--muted); }
+.review-hint { font-size: 12px; color: var(--muted); margin: -4px 0 8px; line-height: 1.6; }
+.analyze-card { margin-top: 20px; }
+.analyze-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.analyze-hint { font-size: 13px; color: var(--muted); }
+.result-block { margin-top: 16px; }
+.result-block h3 { font-size: 15px; margin-bottom: 8px; }
+.evidence-link { color: var(--primary); cursor: pointer; text-decoration: underline; margin-right: 8px; }
+.evidence-link:hover { color: var(--primary-dark); }
+@keyframes rowFlash { 0% { background: #fde68a; } 100% { background: transparent; } }
+.row-flash td { animation: rowFlash 2s ease-out; }
 .status { margin-top: 12px; font-size: 13px; line-height: 1.6; border-radius: 6px; padding: 8px 12px; display: none; }
 .status.show { display: block; }
 .status.success { background: #ecfdf3; color: #067647; border: 1px solid #abefc6; }
@@ -81,7 +130,7 @@ tbody tr:hover { background: #f0f6ff; }
 <div class="container">
   <header class="page-header">
     <h1>聊天记录辅助任务更新工具</h1>
-    <p class="subtitle">第一阶段 · CSV 上传与数据预览（本地运行，数据不外发）</p>
+    <p class="subtitle">第二阶段 · CSV 上传预览 + AI 分析建议</p>
   </header>
 
   <div class="cards">
@@ -146,9 +195,61 @@ tbody tr:hover { background: #f0f6ff; }
     </section>
   </div>
 
+  <!-- AI 分析 -->
+  <section class="card analyze-card" id="analyze-card">
+    <h2>AI 分析 <span class="badge">建议仅供参考</span></h2>
+    <p class="field-hint">
+      基于已上传的任务表与聊天记录，由 AI 模型生成任务更新建议与待确认问题；逐条人工审核后生成审核后任务表。
+      点击分析后，两份数据将发送至外部 AI 模型服务。分析记录与审核结果可导出为本地 JSON，并可随时导入恢复。
+    </p>
+    <div class="analyze-toolbar">
+      <select class="version-select" id="prompt-version" title="选择业务提示词版本">
+        <option value="v1" selected>V1 原始版</option>
+        <option value="v2">V2 优化版</option>
+      </select>
+      <button class="btn btn-primary" id="analyze-btn" disabled>开始AI分析</button>
+      <span class="analyze-hint" id="analyze-hint">请先上传任务表和聊天记录</span>
+      <button class="btn" id="import-record-btn" title="从本地 JSON 恢复分析结果或审核状态">导入本地记录</button>
+      <input type="file" id="import-record-input" accept=".json,application/json" hidden>
+    </div>
+    <div class="status" id="analyze-status"></div>
+    <div id="analyze-result" hidden>
+      <div class="download-block">
+        <button class="btn" id="download-record-btn">下载本次分析记录（JSON）</button>
+        <button class="btn" id="export-review-btn">导出审核结果 JSON</button>
+        <span class="analyze-hint">分析记录含模型原始输出；审核结果含人工审核状态与审核后任务表，可重新导入恢复。</span>
+      </div>
+      <div class="result-block">
+        <h3>修改建议 <span class="version-tag" id="analyze-version-tag" hidden></span></h3>
+        <div class="warning-note" id="analyze-filter-note" hidden></div>
+        <div class="table-wrap">
+          <table id="suggest-table"></table>
+          <div class="empty-tip" id="suggest-empty" hidden>AI 未提出修改建议。</div>
+        </div>
+      </div>
+      <div class="result-block">
+        <h3>审核后任务表 <span class="review-summary" id="review-summary"></span></h3>
+        <p class="review-hint">
+          预览在本页基于原始任务表副本生成：仅人工采纳的建议会应用，待审核与已拒绝的建议不生效；原始任务表与 AI 分析记录保持不变。
+        </p>
+        <div class="table-wrap">
+          <table id="reviewed-task-table"></table>
+        </div>
+      </div>
+      <div class="result-block">
+        <h3>待确认问题</h3>
+        <div class="table-wrap">
+          <table id="question-table"></table>
+          <div class="empty-tip" id="question-empty" hidden>无待确认问题。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <footer class="page-footer">
-    本工具在本地运行：上传的文件仅在浏览器与本地服务之间传输、解析预览，不会发送到外部网络。<br>
-    第一阶段仅支持上传与预览；AI 分析、任务修改与导出功能将在后续版本提供。
+    CSV 上传与预览仅在本机浏览器与本地服务之间进行，不会发送到外部网络。<br>
+    点击「开始AI分析」后，当前任务表与聊天记录数据将发送至外部 AI 模型服务用于生成建议，请确认数据允许对外提供后再进行分析。<br>
+    当前支持：CSV 上传预览、AI 分析与建议、人工审核、分析记录与审核结果的本地导出/导入（JSON）；任务表文件回写与正式导出将在后续版本提供。
   </footer>
 </div>
 
@@ -158,6 +259,7 @@ tbody tr:hover { background: #f0f6ff; }
 
   var SECTIONS = {
     task: {
+      key: "task",
       endpoint: "/api/upload/tasks",
       ids: {
         dropzone: "task-dropzone", input: "task-input", status: "task-status",
@@ -167,6 +269,7 @@ tbody tr:hover { background: #f0f6ff; }
       }
     },
     chat: {
+      key: "chat",
       endpoint: "/api/upload/chats",
       ids: {
         dropzone: "chat-dropzone", input: "chat-input", status: "chat-status",
@@ -176,6 +279,14 @@ tbody tr:hover { background: #f0f6ff; }
       }
     }
   };
+
+  // 已上传数据的独立存储：key -> { fields, rows }；重置或重新上传后对应置空
+  var dataStore = { task: null, chat: null };
+  var analyzing = false;
+  var lastRecord = null; // 最近一次分析返回的实验记录（用于下载）
+  var lastSuggestions = []; // 最近一次分析的修改建议数组（审核操作按索引定位）
+  var lastQuestions = []; // 最近一次分析的待确认问题数组（导出用）
+  var reviews = {}; // 审核状态：索引 -> { status: 'accepted'|'edited'|'rejected', value }
 
   function $(id) { return document.getElementById(id); }
 
@@ -201,14 +312,43 @@ tbody tr:hover { background: #f0f6ff; }
     el.textContent = "";
   }
 
-  function renderResult(section, payload, fileName) {
-    var fields = payload.fields || [];
-    var rows = payload.rows || [];
+  // 按 dataStore 中已保存的数据渲染某个上传区（上传成功与导入恢复共用）
+  function renderSectionTable(section) {
+    var data = dataStore[section.key];
+    if (!data) return;
+    var fields = data.fields;
+    var rows = data.rows;
 
-    $(section.ids.dropzone).hidden = true;
+    var headHtml = "<thead><tr>";
+    fields.forEach(function (f) { headHtml += "<th>" + escapeHtml(f) + "</th>"; });
+    headHtml += "</tr></thead>";
+
+    var bodyHtml = "<tbody>";
+    rows.forEach(function (row) {
+      // data-row-id 供证据编号点击定位使用
+      bodyHtml += '<tr data-row-id="' +
+        escapeHtml(String(row["编号"] == null ? "" : row["编号"])) + '">';
+      fields.forEach(function (f) {
+        bodyHtml += "<td>" + escapeHtml(row[f]) + "</td>";
+      });
+      bodyHtml += "</tr>";
+    });
+    bodyHtml += "</tbody>";
+    $(section.ids.table).innerHTML = headHtml + bodyHtml;
+
+    $(section.ids.empty).hidden = rows.length !== 0;
     $(section.ids.result).hidden = false;
+    $(section.ids.dropzone).hidden = true;
     $(section.ids.count).innerHTML =
       "共 <span class='num'>" + rows.length + "</span> 条记录";
+  }
+
+  function renderResult(section, payload, fileName) {
+    // 独立保存本次上传的结构化数据；数据变化后旧分析结果作废
+    dataStore[section.key] = { fields: payload.fields || [], rows: payload.rows || [] };
+    clearAnalysisResults();
+    updateAnalyzePanel();
+    renderSectionTable(section);
     $(section.ids.fileName).textContent = "文件：" + fileName;
 
     var warn = $(section.ids.warning);
@@ -219,26 +359,9 @@ tbody tr:hover { background: #f0f6ff; }
       warn.hidden = true;
     }
 
-    var headHtml = "<thead><tr>";
-    fields.forEach(function (f) { headHtml += "<th>" + escapeHtml(f) + "</th>"; });
-    headHtml += "</tr></thead>";
-
-    var bodyHtml = "<tbody>";
-    rows.forEach(function (row) {
-      bodyHtml += "<tr>";
-      fields.forEach(function (f) {
-        bodyHtml += "<td>" + escapeHtml(row[f]) + "</td>";
-      });
-      bodyHtml += "</tr>";
-    });
-    bodyHtml += "</tbody>";
-    $(section.ids.table).innerHTML = headHtml + bodyHtml;
-
-    if (rows.length === 0) {
-      $(section.ids.empty).hidden = false;
+    if ((payload.rows || []).length === 0) {
       setStatus(section, "success", "上传成功，但文件中没有数据行（仅表头）。");
     } else {
-      $(section.ids.empty).hidden = true;
       setStatus(section, "success", "上传并解析成功。");
     }
   }
@@ -250,10 +373,15 @@ tbody tr:hover { background: #f0f6ff; }
     $(section.ids.table).innerHTML = "";
     $(section.ids.empty).hidden = true;
     clearStatus(section);
+    // 同步清理对应数据与旧分析结果
+    dataStore[section.key] = null;
+    clearAnalysisResults();
+    updateAnalyzePanel();
   }
 
   function uploadFile(section, file) {
     if (!file) return;
+    if (analyzing) return; // 分析过程中禁止重新上传
     if (!/\.csv$/i.test(file.name)) {
       setStatus(section, "error", "请上传 .csv 格式的文件，当前文件为「" + file.name + "」。");
       return;
@@ -280,6 +408,669 @@ tbody tr:hover { background: #f0f6ff; }
       .catch(function () {
         setStatus(section, "error",
           "无法连接本地服务，请确认后端已启动：python -m uvicorn main:app --reload");
+      });
+  }
+
+  // ------------------ AI 分析 ------------------
+
+  function setAnalysisStatus(type, message) {
+    var el = $("analyze-status");
+    el.className = "status show " + type;
+    el.textContent = message;
+  }
+
+  function clearAnalysisStatus() {
+    var el = $("analyze-status");
+    el.className = "status";
+    el.textContent = "";
+  }
+
+  function clearAnalysisResults() {
+    $("analyze-result").hidden = true;
+    $("suggest-table").innerHTML = "";
+    $("question-table").innerHTML = "";
+    $("reviewed-task-table").innerHTML = "";
+    $("analyze-filter-note").hidden = true;
+    $("analyze-version-tag").hidden = true;
+    $("review-summary").textContent = "";
+    lastRecord = null;
+    // 同步清空审核状态，避免旧审核结果污染新数据
+    lastSuggestions = [];
+    lastQuestions = [];
+    reviews = {};
+    clearAnalysisStatus();
+  }
+
+  function updateAnalyzePanel() {
+    var btn = $("analyze-btn");
+    var hint = $("analyze-hint");
+    var taskReady = !!(dataStore.task && dataStore.task.rows.length > 0);
+    var chatReady = !!(dataStore.chat && dataStore.chat.rows.length > 0);
+    btn.disabled = !(taskReady && chatReady) || analyzing;
+    if (!taskReady && !chatReady) {
+      hint.textContent = "请先上传任务表和聊天记录";
+    } else if (!taskReady) {
+      hint.textContent = "还差任务表：请先上传任务表";
+    } else if (!chatReady) {
+      hint.textContent = "还差聊天记录：请先上传聊天记录";
+    } else {
+      hint.textContent = "数据就绪：任务 " + dataStore.task.rows.length +
+        " 条、聊天 " + dataStore.chat.rows.length + " 条";
+    }
+  }
+
+  function evidenceHtml(ids) {
+    if (!ids || !ids.length) return "—";
+    return ids.map(function (id) {
+      return '<span class="evidence-link" data-id="' + escapeHtml(id) +
+        '" title="点击定位聊天原文">' + escapeHtml(id) + "</span>";
+    }).join(" ");
+  }
+
+  // ------------------ 建议人工审核 ------------------
+
+  function reviewBadge(status) {
+    if (status === "accepted") return '<span class="review-badge accepted">已采纳</span>';
+    if (status === "edited") return '<span class="review-badge edited">已采纳·已修改</span>';
+    if (status === "editing") return '<span class="review-badge editing">编辑中</span>';
+    if (status === "rejected") return '<span class="review-badge rejected">已拒绝</span>';
+    return '<span class="review-badge pending">待审核</span>';
+  }
+
+  function suggestValueCell(s, idx) {
+    var r = reviews[idx];
+    if (r && r.status === "editing") {
+      // 编辑中：输入框可修改，但尚未生效；保留 AI 原始建议
+      return '<input class="suggest-edit-input" data-idx="' + idx +
+        '" value="' + escapeHtml(r.value) + '" title="编辑后请点击「确认采纳」">' +
+        '<div class="ai-original">AI 原始建议：' + escapeHtml(s.new_value) + "</div>";
+    }
+    if (r && r.status === "edited") {
+      // 已确认采纳（修改后）：显示最终采纳值，并保留 AI 原始建议
+      return escapeHtml(r.value) +
+        '<div class="ai-original">AI 原始建议：' + escapeHtml(s.new_value) + "</div>";
+    }
+    return escapeHtml(s.new_value);
+  }
+
+  function suggestActionCell(idx) {
+    var r = reviews[idx];
+    if (r && r.status === "editing") {
+      // 编辑中：需确认或取消；确认前不生效
+      return '<button class="btn btn-sm act-confirm" data-action="confirm" data-idx="' +
+        idx + '">确认采纳</button>' +
+        '<button class="btn btn-sm" data-action="cancel" data-idx="' +
+        idx + '">取消</button>';
+    }
+    if (r) {
+      return '<button class="btn btn-sm act-undo" data-action="undo" data-idx="' +
+        idx + '">撤销</button>';
+    }
+    return '<button class="btn btn-sm act-accept" data-action="accept" data-idx="' +
+      idx + '">直接采纳</button>' +
+      '<button class="btn btn-sm act-edit" data-action="edit" data-idx="' +
+      idx + '">修改后采纳</button>' +
+      '<button class="btn btn-sm act-reject" data-action="reject" data-idx="' +
+      idx + '">拒绝</button>';
+  }
+
+  function renderSuggestionsTable() {
+    var sTable = $("suggest-table");
+    if (lastSuggestions.length === 0) {
+      sTable.innerHTML = "";
+      $("suggest-empty").hidden = false;
+      return;
+    }
+    $("suggest-empty").hidden = true;
+    var html = "<thead><tr><th>任务编号</th><th>字段</th><th>原值</th><th>AI 建议值</th><th>修改理由</th><th>依据（点击定位）</th><th>审核状态</th><th>操作</th></tr></thead><tbody>";
+    lastSuggestions.forEach(function (s, idx) {
+      html += "<tr><td>" + escapeHtml(s.task_id) + "</td><td>" +
+        escapeHtml(s.field) + "</td><td>" + escapeHtml(s.old_value) +
+        "</td><td>" + suggestValueCell(s, idx) + "</td><td>" +
+        escapeHtml(s.reason) + "</td><td>" + evidenceHtml(s.evidence_ids) +
+        "</td><td>" + reviewBadge(reviews[idx] ? reviews[idx].status : "pending") +
+        '</td><td class="suggest-actions">' + suggestActionCell(idx) + "</td></tr>";
+    });
+    sTable.innerHTML = html + "</tbody>";
+  }
+
+  function handleSuggestAction(action, idx) {
+    var s = lastSuggestions[idx];
+    if (!s) return;
+    if (action === "accept") {
+      reviews[idx] = { status: "accepted", value: s.new_value };
+    } else if (action === "edit") {
+      reviews[idx] = { status: "editing", value: s.new_value }; // 仅进入编辑状态，不立即生效
+    } else if (action === "confirm") {
+      // 确认采纳后，修改的建议值才生效
+      if (reviews[idx] && reviews[idx].status === "editing") {
+        reviews[idx].status = "edited";
+      }
+    } else if (action === "cancel") {
+      delete reviews[idx]; // 取消后恢复待审核
+    } else if (action === "reject") {
+      reviews[idx] = { status: "rejected", value: s.new_value };
+    } else if (action === "undo") {
+      delete reviews[idx]; // 撤销后回到待审核
+    } else {
+      return;
+    }
+    renderSuggestionsTable();
+    renderReviewedTaskTable();
+    updateReviewSummary();
+  }
+
+  // 生成「审核后任务表」行数据（页面预览与 JSON 导出共用，保证二者完全一致）
+  function buildReviewedRows() {
+    var taskData = dataStore.task;
+    if (!taskData || !taskData.rows.length) return null;
+    var rowsCopy = taskData.rows.map(function (row) {
+      var copy = {};
+      for (var key in row) copy[key] = row[key];
+      return copy;
+    });
+    // 仅应用人工确认的建议；待审核与已拒绝不生效
+    var modified = {}; // 行索引 -> { 字段: true }
+    lastSuggestions.forEach(function (s, idx) {
+      var r = reviews[idx];
+      // 仅已确认的建议生效：编辑中（editing）与已拒绝（rejected）均不应用
+      if (!r || (r.status !== "accepted" && r.status !== "edited")) return;
+      for (var i = 0; i < rowsCopy.length; i++) {
+        if (String(rowsCopy[i]["编号"] || "").trim() === String(s.task_id).trim()) {
+          if (s.field in rowsCopy[i]) {
+            rowsCopy[i][s.field] = r.status === "edited" ? r.value : s.new_value;
+            (modified[i] = modified[i] || {})[s.field] = true;
+          }
+          break;
+        }
+      }
+    });
+    return { fields: taskData.fields.slice(), rows: rowsCopy, modified: modified };
+  }
+
+  function renderReviewedTaskTable() {
+    var table = $("reviewed-task-table");
+    var built = buildReviewedRows();
+    if (!built) {
+      table.innerHTML = "";
+      return;
+    }
+    var modified = built.modified;
+    var html = "<thead><tr>";
+    built.fields.forEach(function (f) {
+      html += "<th>" + escapeHtml(f) + "</th>";
+    });
+    html += "</tr></thead><tbody>";
+    built.rows.forEach(function (row, i) {
+      html += "<tr>";
+      built.fields.forEach(function (f) {
+        var cls = modified[i] && modified[i][f] ? ' class="modified-cell"' : "";
+        html += "<td" + cls + ">" + escapeHtml(row[f]) + "</td>";
+      });
+      html += "</tr>";
+    });
+    table.innerHTML = html + "</tbody>";
+  }
+
+  function updateReviewSummary() {
+    var total = lastSuggestions.length;
+    var direct = 0, editedAdopted = 0, rejected = 0;
+    Object.keys(reviews).forEach(function (k) {
+      var st = reviews[k].status;
+      if (st === "accepted") direct++;
+      else if (st === "edited") editedAdopted++;
+      else if (st === "rejected") rejected++;
+      // editing（编辑中）尚未生效，计入待审核
+    });
+    var adoptedTotal = direct + editedAdopted; // 已采纳总数 = 直接采纳数 + 修改后采纳数
+    var pending = total - adoptedTotal - rejected; // 总数 = 已采纳 + 已拒绝 + 待审核
+    $("review-summary").textContent = "共 " + total + " 条：已采纳 " + adoptedTotal +
+      "（直接采纳 " + direct + "、修改后采纳 " + editedAdopted + "）、已拒绝 " +
+      rejected + "、待审核 " + pending;
+  }
+
+  // ------------------ 审核结果导出与本地记录导入 ------------------
+
+  function promptVersionLabel(version) {
+    return version === "v2" ? "V2 优化版" : "V1 原始版";
+  }
+
+  function formatTimestamp(d) {
+    function p(n) { return (n < 10 ? "0" : "") + n; }
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) +
+      " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  }
+
+  function deepCopy(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function isPlainObj(value) {
+    return !!value && typeof value === "object" && !Array.isArray(value);
+  }
+
+  function ImportError(message) {
+    this.message = message;
+  }
+
+  // 构造「审核结果 JSON」内容与文件名（导出按钮使用）
+  function buildReviewExport() {
+    var built = buildReviewedRows();
+    var now = new Date();
+    var suggestionsOut = lastSuggestions.map(function (s, idx) {
+      var r = reviews[idx];
+      var status = r ? r.status : "pending";
+      var finalValue = null;
+      if (r && r.status === "accepted") finalValue = s.new_value;
+      else if (r && r.status === "edited") finalValue = r.value;
+      return {
+        task_id: s.task_id,
+        field: s.field,
+        old_value: s.old_value,
+        new_value: s.new_value,
+        reason: s.reason,
+        evidence_ids: (s.evidence_ids || []).slice(),
+        // 编辑中的值尚未确认，导出时按待审核处理
+        review_status: status === "editing" ? "pending" : status,
+        final_value: finalValue
+      };
+    });
+    // 已处理的聊天记录：被建议或问题引用过的聊天（按原始聊天顺序输出）
+    var referenced = {};
+    lastSuggestions.concat(lastQuestions).forEach(function (item) {
+      (item.evidence_ids || []).forEach(function (id) {
+        referenced[String(id == null ? "" : id).trim()] = true;
+      });
+    });
+    var processedChats = dataStore.chat.rows.filter(function (row) {
+      return referenced[String(row["编号"] == null ? "" : row["编号"]).trim()];
+    }).map(function (row) {
+      return { "编号": row["编号"], "内容": row["内容"] };
+    });
+    var stamp = formatTimestamp(now).replace(/[^0-9]/g, "");
+    return {
+      fileName: "审核结果_" + (lastRecord.prompt_version || "v?") + "_" + stamp + ".json",
+      payload: {
+        export_version: 2,
+        type: "审核结果",
+        saved_at: formatTimestamp(now),
+        prompt_version: lastRecord.prompt_version,
+        model: lastRecord.model,
+        original_task: { fields: dataStore.task.fields.slice(), rows: deepCopy(dataStore.task.rows) },
+        original_chat: { fields: dataStore.chat.fields.slice(), rows: deepCopy(dataStore.chat.rows) },
+        suggestions: suggestionsOut,
+        reviewed_task: built ? { fields: built.fields, rows: built.rows } : null,
+        questions: deepCopy(lastQuestions),
+        processed_chats: processedChats
+      }
+    };
+  }
+
+  function exportReviewResult() {
+    if (!lastRecord || !dataStore.task || !dataStore.chat) {
+      setAnalysisStatus("error", "当前没有可导出的分析结果，请先完成一次 AI 分析或导入记录。");
+      return;
+    }
+    var exp = buildReviewExport();
+    var blob = new Blob([JSON.stringify(exp.payload, null, 2)],
+      { type: "application/json;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = exp.fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setAnalysisStatus("success", "审核结果已导出为 " + exp.fileName + "。");
+  }
+
+  // ---- 导入结构校验：任何错误都在改动现有数据之前抛出 ----
+
+  function isValidDataSection(section) {
+    return isPlainObj(section) &&
+      Array.isArray(section.fields) && section.fields.length > 0 &&
+      section.fields.every(function (f) { return typeof f === "string" && f; }) &&
+      Array.isArray(section.rows) && section.rows.length > 0 &&
+      section.rows.every(function (row) { return isPlainObj(row); });
+  }
+
+  function isValidSuggestionList(list) {
+    return Array.isArray(list) && list.every(function (s) {
+      return isPlainObj(s) && typeof s.task_id === "string" && s.task_id &&
+        typeof s.field === "string" && s.field && Array.isArray(s.evidence_ids);
+    });
+  }
+
+  function isValidQuestionList(list) {
+    return Array.isArray(list) && list.every(function (q) {
+      return isPlainObj(q) && typeof q.question === "string" && q.question &&
+        Array.isArray(q.evidence_ids);
+    });
+  }
+
+  // 旧版分析记录（record_version=1）：恢复分析结果，全部建议默认待审核
+  function restoreLegacyRecord(data) {
+    var input = data.input;
+    var vr = data.validated_result;
+    if (
+      !isPlainObj(input) ||
+      !Array.isArray(input.tasks) || !input.tasks.length ||
+      !input.tasks.every(isPlainObj) ||
+      !Array.isArray(input.chats) || !input.chats.length ||
+      !input.chats.every(isPlainObj) ||
+      !isPlainObj(vr) ||
+      !isValidSuggestionList(vr.suggestions) ||
+      !isValidQuestionList(vr.questions)
+    ) {
+      throw new ImportError("旧版分析记录结构不完整或格式不符，已中止导入，现有数据未受影响。");
+    }
+    applyRestoredAnalysis({
+      taskFields: Object.keys(input.tasks[0]),
+      taskRows: deepCopy(input.tasks),
+      chatFields: Object.keys(input.chats[0]),
+      chatRows: deepCopy(input.chats),
+      suggestions: deepCopy(vr.suggestions),
+      questions: deepCopy(vr.questions),
+      promptVersion: typeof data.prompt_version === "string" && data.prompt_version
+        ? data.prompt_version : "v1",
+      model: typeof data.model === "string" && data.model ? data.model : "未知",
+      modelRawOutput: typeof data.model_raw_output === "string" ? data.model_raw_output : "",
+      analysisTime: typeof data.analysis_time === "string" && data.analysis_time
+        ? data.analysis_time : formatTimestamp(new Date()),
+      sourceName: "旧版分析记录"
+    }, null); // 全部建议默认待审核
+  }
+
+  // 新版审核结果（export_version=2）：完整恢复任务表与人工审核状态
+  function restoreReviewExport(data) {
+    var ot = data.original_task, oc = data.original_chat, rt = data.reviewed_task;
+    var suggestions = data.suggestions, questions = data.questions;
+    var statusOk = function (v) {
+      return v === "pending" || v === "accepted" || v === "edited" || v === "rejected";
+    };
+    if (
+      !isValidDataSection(ot) || !isValidDataSection(oc) ||
+      !isValidSuggestionList(suggestions) || !isValidQuestionList(questions) ||
+      !suggestions.every(function (s) {
+        return statusOk(s.review_status) &&
+          (s.final_value === null || typeof s.final_value === "string");
+      }) ||
+      (rt !== null && rt !== undefined && !isValidDataSection(rt))
+    ) {
+      throw new ImportError("审核结果文件结构不完整或格式不符，已中止导入，现有数据未受影响。");
+    }
+    var restoredReviews = {};
+    suggestions.forEach(function (s, idx) {
+      if (s.review_status === "accepted") {
+        restoredReviews[idx] = { status: "accepted", value: s.new_value };
+      } else if (s.review_status === "edited") {
+        restoredReviews[idx] = {
+          status: "edited",
+          value: s.final_value == null ? s.new_value : s.final_value
+        };
+      } else if (s.review_status === "rejected") {
+        restoredReviews[idx] = { status: "rejected", value: s.new_value };
+      }
+      // pending → 保持待审核
+    });
+    applyRestoredAnalysis({
+      taskFields: ot.fields.slice(),
+      taskRows: deepCopy(ot.rows),
+      chatFields: oc.fields.slice(),
+      chatRows: deepCopy(oc.rows),
+      suggestions: deepCopy(suggestions),
+      questions: deepCopy(questions),
+      promptVersion: typeof data.prompt_version === "string" && data.prompt_version
+        ? data.prompt_version : "v1",
+      model: typeof data.model === "string" && data.model ? data.model : "未知",
+      modelRawOutput: typeof data.model_raw_output === "string" ? data.model_raw_output : "",
+      analysisTime: typeof data.saved_at === "string" && data.saved_at
+        ? data.saved_at : formatTimestamp(new Date()),
+      sourceName: "审核结果文件"
+    }, restoredReviews);
+  }
+
+  function restoreFromImport(data) {
+    if (isPlainObj(data) && data.export_version === 2 && data.type === "审核结果") {
+      restoreReviewExport(data);
+      return;
+    }
+    if (isPlainObj(data) && data.record_version === 1) {
+      restoreLegacyRecord(data);
+      return;
+    }
+    throw new ImportError("无法识别的记录格式（既不是分析记录也不是审核结果），现有数据未受影响。");
+  }
+
+  // 应用恢复：全部校验通过后才调用；之前的任何错误都不会改动现有数据
+  function applyRestoredAnalysis(opts, restoredReviews) {
+    dataStore.task = { fields: opts.taskFields, rows: opts.taskRows };
+    dataStore.chat = { fields: opts.chatFields, rows: opts.chatRows };
+
+    var record = {
+      record_version: 1,
+      analysis_time: opts.analysisTime,
+      prompt_version: opts.promptVersion,
+      model: opts.model,
+      input: {
+        task_count: opts.taskRows.length,
+        chat_count: opts.chatRows.length,
+        tasks: deepCopy(opts.taskRows),
+        chats: deepCopy(opts.chatRows)
+      },
+      model_raw_output: opts.modelRawOutput,
+      validated_result: {
+        suggestions: deepCopy(opts.suggestions),
+        questions: deepCopy(opts.questions),
+        filtered_suggestions: 0,
+        filtered_questions: 0
+      }
+    };
+    lastRecord = record;
+
+    renderSectionTable(SECTIONS.task);
+    renderSectionTable(SECTIONS.chat);
+    setStatus(SECTIONS.task, "success",
+      "已从导入的" + opts.sourceName + "恢复任务表数据。");
+    setStatus(SECTIONS.chat, "success",
+      "已从导入的" + opts.sourceName + "恢复聊天记录数据。");
+
+    renderAnalysis({
+      suggestions: opts.suggestions,
+      questions: opts.questions,
+      filtered_suggestions: 0,
+      filtered_questions: 0,
+      prompt_version: opts.promptVersion,
+      record: record
+    }, restoredReviews || null);
+    setAnalysisStatus("success", "导入成功：已恢复 " + opts.suggestions.length +
+      " 条建议与待确认问题（提示词 " + promptVersionLabel(opts.promptVersion) +
+      "，来源：" + opts.sourceName + "）。");
+    updateAnalyzePanel();
+  }
+
+  function importRecordFile(file) {
+    if (analyzing) {
+      setAnalysisStatus("error", "正在分析中，请等待分析完成后再导入。");
+      return;
+    }
+    if (!file) return;
+    if (!/\.json$/i.test(file.name) && file.type !== "application/json") {
+      setAnalysisStatus("error", "请选择 .json 格式的记录文件，当前文件为「" + file.name + "」。");
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var data;
+      try {
+        data = JSON.parse(reader.result);
+      } catch (err) {
+        setAnalysisStatus("error", "导入失败：文件不是合法的 JSON，现有数据未受影响。");
+        return;
+      }
+      try {
+        restoreFromImport(data);
+      } catch (err) {
+        var msg = err && err.message
+          ? err.message
+          : "导入失败：文件结构无法识别，现有数据未受影响。";
+        setAnalysisStatus("error", msg);
+      }
+    };
+    reader.onerror = function () {
+      setAnalysisStatus("error", "导入失败：文件读取失败，现有数据未受影响。");
+    };
+    reader.readAsText(file, "utf-8");
+  }
+
+  function renderAnalysis(payload, restoredReviews) {
+    var suggestions = payload.suggestions || [];
+    var questions = payload.questions || [];
+    var filteredS = payload.filtered_suggestions || 0;
+    var filteredQ = payload.filtered_questions || 0;
+
+    var note = $("analyze-filter-note");
+    if (filteredS + filteredQ > 0) {
+      note.textContent = "另有 " + filteredS + " 条建议、 " + filteredQ +
+        " 个问题因无法通过数据校验已被过滤，未展示。";
+      note.hidden = false;
+    } else {
+      note.hidden = true;
+    }
+
+    // 审核状态：新分析结果清空；导入恢复时使用随记录带回的审核状态
+    lastSuggestions = suggestions;
+    lastQuestions = questions;
+    reviews = restoredReviews || {};
+
+    renderSuggestionsTable();
+    updateReviewSummary();
+    renderReviewedTaskTable();
+
+    var qTable = $("question-table");
+    if (questions.length === 0) {
+      qTable.innerHTML = "";
+      $("question-empty").hidden = false;
+    } else {
+      $("question-empty").hidden = true;
+      var qHtml = "<thead><tr><th>任务编号</th><th>待确认问题</th><th>依据（点击定位）</th></tr></thead><tbody>";
+      questions.forEach(function (q) {
+        qHtml += "<tr><td>" + escapeHtml(q.task_id == null ? "—" : q.task_id) +
+          "</td><td>" + escapeHtml(q.question) + "</td><td>" +
+          evidenceHtml(q.evidence_ids) + "</td></tr>";
+      });
+      qTable.innerHTML = qHtml + "</tbody>";
+    }
+
+    $("analyze-result").hidden = false;
+
+    // 标注本次实际使用的提示词版本（以服务端返回为准），并保存实验记录
+    var versionLabel = promptVersionLabel(payload.prompt_version);
+    var tag = $("analyze-version-tag");
+    tag.textContent = "提示词：" + versionLabel;
+    tag.hidden = false;
+    lastRecord = payload.record || null;
+
+    setAnalysisStatus("success", "分析完成（提示词 " + versionLabel + "）：共 " +
+      suggestions.length + " 条修改建议、 " + questions.length + " 个待确认问题。");
+  }
+
+  function locateChatRow(chatId) {
+    var rows = dataStore.chat ? dataStore.chat.rows : [];
+    var exists = rows.some(function (row) {
+      return String(row["编号"] == null ? "" : row["编号"]).trim() === chatId;
+    });
+    if (!exists) {
+      setAnalysisStatus("error", "未在聊天记录中找到编号「" + chatId +
+        "」，可能数据已被更新或截断。");
+      return;
+    }
+    var trs = document.querySelectorAll("#chat-table tbody tr");
+    for (var i = 0; i < trs.length; i++) {
+      if (trs[i].getAttribute("data-row-id") === chatId) {
+        trs[i].scrollIntoView({ behavior: "smooth", block: "center" });
+        trs[i].classList.remove("row-flash");
+        void trs[i].offsetWidth; // 强制重新触发高亮动画
+        trs[i].classList.add("row-flash");
+        return;
+      }
+    }
+    setAnalysisStatus("error", "无法定位聊天记录行。");
+  }
+
+  function downloadAnalysisRecord() {
+    if (!lastRecord) {
+      setAnalysisStatus("error", "当前没有可下载的分析记录，请先完成一次分析。");
+      return;
+    }
+    var fileName = "analysis-record_" + (lastRecord.prompt_version || "v?") + "_" +
+      (String(lastRecord.analysis_time || "").replace(/[^0-9]/g, "") || "unknown") +
+      ".json";
+    var blob = new Blob(
+      [JSON.stringify(lastRecord, null, 2)],
+      { type: "application/json;charset=utf-8" }
+    );
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  function setAnalysisControlsDisabled(disabled) {
+    // 分析过程中锁定：版本切换与文件重新上传/重置/导入
+    $("prompt-version").disabled = disabled;
+    ["task-reupload", "task-reset", "chat-reupload", "chat-reset",
+      "import-record-btn"].forEach(
+      function (id) { $(id).disabled = disabled; }
+    );
+  }
+
+  function startAnalysis() {
+    if (analyzing) return;
+    if (!(dataStore.task && dataStore.chat)) return;
+    analyzing = true;
+    updateAnalyzePanel();
+    setAnalysisControlsDisabled(true);
+    setAnalysisStatus("info", "正在调用 AI 模型分析（提示词 " +
+      promptVersionLabel($("prompt-version").value) +
+      "），请稍候；任务与聊天数据将发送至外部模型服务…");
+    fetch("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        tasks: dataStore.task.rows,
+        chats: dataStore.chat.rows,
+        prompt_version: $("prompt-version").value
+      })
+    })
+      .then(function (res) {
+        return res.json()
+          .catch(function () { return null; })
+          .then(function (payload) {
+            analyzing = false;
+            updateAnalyzePanel();
+            setAnalysisControlsDisabled(false);
+            if (!res.ok) {
+              var msg = payload && payload.detail
+                ? payload.detail
+                : "分析失败（HTTP " + res.status + "）。已保留当前上传的数据，请稍后重试。";
+              setAnalysisStatus("error", msg);
+              return;
+            }
+            renderAnalysis(payload);
+          });
+      })
+      .catch(function () {
+        analyzing = false;
+        updateAnalyzePanel();
+        setAnalysisControlsDisabled(false);
+        setAnalysisStatus("error",
+          "无法连接本地服务，请确认后端已启动。已保留当前上传的数据。");
       });
   }
 
@@ -314,6 +1105,53 @@ tbody tr:hover { background: #f0f6ff; }
   }
 
   Object.keys(SECTIONS).forEach(function (key) { setupSection(SECTIONS[key]); });
+
+  $("analyze-btn").addEventListener("click", startAnalysis);
+  // 事件委托：证据编号定位聊天原文 + 建议审核操作按钮
+  $("analyze-result").addEventListener("click", function (e) {
+    var target = e.target;
+    if (!target || !target.classList) return;
+    if (target.classList.contains("evidence-link")) {
+      var chatId = target.getAttribute("data-id");
+      if (chatId) locateChatRow(chatId);
+      return;
+    }
+    var action = target.getAttribute("data-action");
+    if (action) {
+      var idx = parseInt(target.getAttribute("data-idx"), 10);
+      if (!isNaN(idx)) handleSuggestAction(action, idx);
+    }
+  });
+  // 编辑中：仅暂存输入值；点击「确认采纳」后才应用到「审核后任务表」
+  $("analyze-result").addEventListener("input", function (e) {
+    var target = e.target;
+    if (target && target.classList && target.classList.contains("suggest-edit-input")) {
+      var idx = parseInt(target.getAttribute("data-idx"), 10);
+      if (!isNaN(idx) && reviews[idx] && reviews[idx].status === "editing") {
+        reviews[idx].value = target.value; // 暂存，不影响预览
+      }
+    }
+  });
+  // 切换提示词版本：保留已上传数据，清除旧分析结果
+  $("prompt-version").addEventListener("change", function () {
+    clearAnalysisResults();
+    var labels = { v1: "V1 原始版", v2: "V2 优化版" };
+    setAnalysisStatus("info", "已切换为提示词 " + (labels[this.value] || this.value) +
+      "，旧分析结果已清除；已上传的数据已保留。");
+  });
+  $("download-record-btn").addEventListener("click", downloadAnalysisRecord);
+  $("export-review-btn").addEventListener("click", exportReviewResult);
+  $("import-record-btn").addEventListener("click", function () {
+    if (analyzing) return; // 分析过程中禁止导入
+    $("import-record-input").click();
+  });
+  $("import-record-input").addEventListener("change", function () {
+    if (this.files && this.files[0]) {
+      importRecordFile(this.files[0]);
+      this.value = ""; // 允许重复选择同一文件
+    }
+  });
+  updateAnalyzePanel();
 })();
 </script>
 </body>

@@ -4,3 +4,5 @@
 fastapi>=0.100,<1.0        # Web 框架
 uvicorn>=0.23,<1.0         # ASGI 服务器
 python-multipart>=0.0.6,<1.0  # FastAPI 处理文件上传所必需
+python-dotenv>=1.0,<2.0    # 读取 .env 配置（第二阶段 AI 调用）
+httpx>=0.28,<1.0           # OpenAI 兼容接口 HTTP 客户端，支持 AI_PROXY 代理（第二阶段）

@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""聊天记录辅助任务更新工具 —— 第一阶段：CSV 上传与数据预览。
+"""聊天记录辅助任务更新工具 —— 第二阶段：CSV 上传预览 + AI 分析建议。
 
-仅提供本地服务：上传任务表 / 聊天记录 CSV，解析后返回预览数据。
-不使用数据库，不接入 AI 分析，不做任务修改与导出。
+本地服务提供：任务表 / 聊天记录 CSV 上传解析与预览、调用 AI 模型
+生成任务更新建议与待确认问题（详见 ai.py 与 prompts/v1.txt）。
+不使用数据库；暂不做人工确认、任务回写与导出。
 
 启动方法：
     python -m uvicorn main:app --reload --port 8000
@@ -12,18 +13,20 @@
 
 import csv
 import io
+from datetime import datetime
 from pathlib import Path
-from typing import List, Tuple
+from typing import Any, Dict, List, Tuple
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+import ai
+from fastapi import Body, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 BASE_DIR = Path(__file__).resolve().parent
 
 app = FastAPI(
     title="聊天记录辅助任务更新工具",
-    description="第一阶段：CSV 文件上传与数据预览（本地运行，无数据库）",
-    version="0.1.0",
+    description="第二阶段：CSV 上传预览 + AI 分析建议（本地运行，无数据库）",
+    version="0.2.0",
 )
 
 # ------------------ 字段与限制 ------------------
@@ -158,6 +161,93 @@ async def upload_chats(file: UploadFile = File(..., description="聊天记录 CS
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"count": len(data), "fields": header, "rows": data, "warning": warning}
+
+
+@app.post("/api/analyze")
+async def analyze(payload: Dict[str, Any] = Body(...)):
+    """调用 AI 模型分析任务表与聊天记录，返回校验后的建议与问题。
+
+    请求体：{"tasks": [任务行...], "chats": [聊天行...],
+             "prompt_version": "v1" 或 "v2"，缺省为 "v1"}
+    响应体：{"suggestions": [...], "questions": [...],
+             "filtered_suggestions": n, "filtered_questions": n,
+             "prompt_version": "本次实际使用的提示词版本",
+             "record": {实验记录：提示词版本、模型、输入数据、
+                        模型原始输出、校验后结果、分析时间}}
+    """
+    tasks = payload.get("tasks") if isinstance(payload, dict) else None
+    chats = payload.get("chats") if isinstance(payload, dict) else None
+    if (
+        not isinstance(tasks, list) or not tasks
+        or not isinstance(chats, list) or not chats
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="请先上传任务表和聊天记录（两份有效数据齐全后才能分析）。",
+        )
+    if not all(isinstance(row, dict) for row in tasks) or not all(
+        isinstance(row, dict) for row in chats
+    ):
+        raise HTTPException(
+            status_code=400, detail="数据格式不正确，请重新上传任务表和聊天记录。"
+        )
+    if len(tasks) > ai.MAX_ANALYZE_TASKS or len(chats) > ai.MAX_ANALYZE_CHATS:
+        raise HTTPException(
+            status_code=400,
+            detail="数据量超出单次分析上限（任务最多 {} 行、聊天最多 {} 行），请缩减后重试。".format(
+                ai.MAX_ANALYZE_TASKS, ai.MAX_ANALYZE_CHATS
+            ),
+        )
+
+    # 提示词版本：仅允许 v1 / v2，缺省为 v1
+    prompt_version = payload.get("prompt_version") or "v1"
+    if prompt_version not in ai.PROMPT_VERSIONS:
+        raise HTTPException(
+            status_code=400, detail="不支持的提示词版本，仅允许 v1 和 v2。"
+        )
+
+    analysis_started = datetime.now()
+    try:
+        call_result = ai.call_model(tasks, chats, prompt_version)
+    except ai.AIConfigError as exc:
+        # 配置类错误：不包含任何密钥内容
+        raise HTTPException(status_code=500, detail=str(exc))
+    except ai.AICallError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    # 以真实上传数据为准校验 AI 结果，无法核实的条目被过滤
+    task_fields = [str(field) for field in tasks[0].keys()]
+    validated = ai.validate_analysis(call_result["parsed"], tasks, chats, task_fields)
+
+    # 实验记录：保存版本、模型、输入输出与分析时间；不含任何密钥或请求头
+    record = {
+        "record_version": 1,
+        "analysis_time": analysis_started.strftime("%Y-%m-%d %H:%M:%S"),
+        "prompt_version": call_result["prompt_version"],
+        "model": call_result["model"],
+        "input": {
+            "task_count": len(tasks),
+            "chat_count": len(chats),
+            "tasks": tasks,
+            "chats": chats,
+        },
+        "model_raw_output": call_result["raw_content"],
+        "validated_result": {
+            "suggestions": validated["suggestions"],
+            "questions": validated["questions"],
+            "filtered_suggestions": validated["filtered_suggestions"],
+            "filtered_questions": validated["filtered_questions"],
+        },
+    }
+
+    return {
+        "suggestions": validated["suggestions"],
+        "questions": validated["questions"],
+        "filtered_suggestions": validated["filtered_suggestions"],
+        "filtered_questions": validated["filtered_questions"],
+        "prompt_version": call_result["prompt_version"],
+        "record": record,
+    }
 
 
 @app.get("/", include_in_schema=False)

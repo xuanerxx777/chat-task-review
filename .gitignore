@@ -2,6 +2,7 @@
 .env
 .env.*
 *.env
+!.env.example
 
 # ===== 虚拟环境 =====
 venv/
@@ -22,6 +23,9 @@ htmlcov/
 
 # ===== 本地业务数据（上传的 CSV 等数据不入库；模板如需提交可用 git add -f）=====
 *.csv
+analysis-record_*.json
+审核结果_*.json
+*.log
 data/
 uploads/
 export/
