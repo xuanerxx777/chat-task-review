@@ -1,0 +1,33 @@
+# ===== 环境变量文件 =====
+.env
+.env.*
+*.env
+
+# ===== 虚拟环境 =====
+venv/
+.venv/
+env/
+ENV/
+
+# ===== Python 缓存与构建产物 =====
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ===== 本地业务数据（上传的 CSV 等数据不入库；模板如需提交可用 git add -f）=====
+*.csv
+data/
+uploads/
+export/
+
+# ===== 系统与编辑器 =====
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
